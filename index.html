@@ -35,4 +35,107 @@ input:focus{border-color:var(--acc)}
 .row{display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:6px}
 .pill{font-size:11px;padding:2px 8px;border-radius:8px;background:#232331;white-space:nowrap}
 .d-very-demanded{background:#065f46}.d-good{background:#166534}.d-above-average{background:#3f6212}
-.d-average{background:#44403c}.
+.d-average{background:#44403c}.d-below-average{background:#92400e}.d-bad{background:#991b1b}.d-horrible{background:#7f1d1d}
+.tr{font-size:12px;color:var(--mut);white-space:nowrap}.tr.up{color:var(--up)}.tr.down{color:var(--down)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>YBA <span>Values</span></h1>
+    <div>
+      <button class="btn" id="favOnly">★</button>
+      <button class="btn" id="refresh">⟳</button>
+    </div>
+  </div>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Поиск скина…" autocomplete="off">
+    <select id="sort">
+      <option value="v-desc">Цена ↓</option>
+      <option value="v-asc">Цена ↑</option>
+      <option value="name">Имя A–Z</option>
+    </select>
+  </div>
+  <div id="info">Загрузка…</div>
+</header>
+<main id="grid"></main><script>
+const $ = s => document.querySelector(s);
+const grid = $('#grid'), q = $('#q'), sortSel = $('#sort'), favBtn = $('#favOnly'), refBtn = $('#refresh'), info = $('#info');
+let items = [], updated = null, onlyFav = false, favs = new Set();
+try { favs = new Set(JSON.parse(localStorage.getItem('yba_fav') || '[]')); } catch {}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const saveFavs = () => { try { localStorage.setItem('yba_fav', JSON.stringify([...favs])); } catch {} };
+const sorts = {
+  'v-desc': (a, b) => b.value - a.value,
+  'v-asc': (a, b) => a.value - b.value,
+  'name': (a, b) => a.name.localeCompare(b.name)
+};
+
+function card(i) {
+  const up = i.change ? i.change[0] === '+' : /rising|doing well/i.test(i.trend);
+  const down = i.change ? i.change[0] === '-' : /struggling|dropping/i.test(i.trend);
+  const label = i.change || (i.trend === 'Unknown' ? '' : i.trend);
+  const tr = (up ? '▲ ' : down ? '▼ ' : '') + label;
+  const dcls = 'd-' + i.demand.toLowerCase().replace(/\s+/g, '-');
+  const meta = [i.short, i.stand].filter(Boolean).join(' · ');
+  return `<div class="card">
+    ${i.tier ? `<span class="tier">${esc(i.tier)}</span>` : ''}
+    <button class="star${favs.has(i.slug) ? ' on' : ''}" data-s="${esc(i.slug)}">${favs.has(i.slug) ? '★' : '☆'}</button>
+    <div class="img">${i.img ? `<img loading="lazy" decoding="async" alt="" src="${esc(i.img)}">` : ''}</div>
+    <div class="name">${esc(i.name)}</div>
+    <div class="meta">${esc(meta)}</div>
+    <div class="val">${i.value.toLocaleString('en-US')}${i.valueMod ? `<sup>${esc(i.valueMod)}</sup>` : ''}</div>
+    <div class="row"><span class="pill ${dcls}">${esc(i.demand)}</span><span class="tr${up ? ' up' : down ? ' down' : ''}">${esc(tr)}</span></div>
+  </div>`;
+}function render() {
+  const t = q.value.trim().toLowerCase();
+  const list = items
+    .filter(i => (!onlyFav || favs.has(i.slug)) &&
+      (!t || (i.name + ' ' + i.short + ' ' + i.stand).toLowerCase().includes(t)))
+    .sort(sorts[sortSel.value]);
+  grid.innerHTML = list.length ? list.map(card).join('') : '<div class="empty">Ничего не найдено</div>';
+  const time = updated ? new Date(updated).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '—';
+  info.textContent = `${list.length} из ${items.length} · данные от ${time}`;
+}
+
+async function load(force) {
+  refBtn.classList.add('spin');
+  try {
+    const r = await fetch('/api/prices' + (force ? '?r=' + Math.floor(Date.now() / 60000) : ''));
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    items = d.items; updated = d.updatedAt;
+    try { localStorage.setItem('yba_cache', JSON.stringify(d)); } catch {}
+    render();
+  } catch (e) {
+    info.textContent = 'Ошибка: ' + e.message + (items.length ? ' (показаны сохранённые данные)' : '');
+  } finally {
+    refBtn.classList.remove('spin');
+  }
+}
+
+grid.addEventListener('click', e => {
+  const b = e.target.closest('.star');
+  if (!b) return;
+  const s = b.dataset.s;
+  favs.has(s) ? favs.delete(s) : favs.add(s);
+  saveFavs();
+  if (onlyFav) render();
+  else { b.classList.toggle('on'); b.textContent = favs.has(s) ? '★' : '☆'; }
+});
+q.addEventListener('input', render);
+sortSel.addEventListener('change', render);
+favBtn.addEventListener('click', () => { onlyFav = !onlyFav; favBtn.classList.toggle('on', onlyFav); render(); });
+refBtn.addEventListener('click', () => load(true));
+
+try {
+  const c = JSON.parse(localStorage.getItem('yba_cache') || 'null');
+  if (c && c.items) { items = c.items; updated = c.updatedAt; render(); }
+} catch {}
+load(false);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+</script>
+</body>
+</html>
