@@ -5,6 +5,7 @@ const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "
 const dec = s => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27);/g, m => ENT[m]);
 const isNum = s => /^[\d,]+(\.\d+)?$/.test(s);
 const imgUrl = p => '/api/img?p=' + encodeURIComponent(p);
+const baseName = v => String(v).replace(/[?#].*$/, '').replace(/^.*\//, '').replace(/\.\w+$/, '');
 
 function parseRow(t) {
   const d = t.findIndex(x => DEMANDS.includes(x));
@@ -53,26 +54,41 @@ function parseHtml(html) {
   return out;
 }
 
-function parseScripts(html, have) {
-  const out = [];
+function parseScripts(html, main) {
+  const have = new Set(main.map(i => i.slug));
+  const known = new Map(main.map(i => [i.slug, baseName(decodeURIComponent(i.img.split('p=')[1]))]));
   const text = [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)]
     .map(m => { try { return JSON.parse(m[1]); } catch { return ''; } }).join('');
-  for (const m of text.matchAll(/\{[^{}]*"slug":"([^"]+)"[^{}]*\}/g)) {
-    if (have.has(m[1])) continue;
-    let o; try { o = JSON.parse(m[0]); } catch { continue; }
+  const objs = [];
+  for (const m of text.matchAll(/\{[^{}]*"slug":"[^"]+"[^{}]*\}/g)) {
+    try { objs.push(JSON.parse(m[0])); } catch {}
+  }
+  // Учимся: в каком поле лежит имя картинки (сверяем на скинах, где картинка уже известна)
+  let imgKey = null;
+  for (const o of objs) {
+    const b = known.get(o.slug);
+    if (!b) continue;
+    imgKey = Object.keys(o).find(k => k !== 'slug' && typeof o[k] === 'string' && o[k] && baseName(o[k]) === b);
+    if (imgKey) break;
+  }
+  const out = [];
+  let rawSample = null;
+  for (const o of objs) {
+    if (have.has(o.slug)) continue;
     const value = Number(o.value ?? o.currentValue);
     const name = o.name || o.title;
     if (!name || !isFinite(value)) continue;
-    const f = Object.values(o).find(x => typeof x === 'string' && /\.webp$/.test(x));
-    const path = f ? (f.includes('/items/') ? f.replace(/\?.*$/, '') : '/items/mini/' + f) : null;
-    have.add(m[1]);
+    const src = imgKey ? o[imgKey] : Object.values(o).find(x => typeof x === 'string' && /\.webp/.test(x));
+    have.add(o.slug);
+    if (!rawSample) rawSample = o;
     out.push({
-      slug: m[1], tier: String(o.tier || ''), img: path ? imgUrl(path) : null,
+      slug: o.slug, tier: String(o.tier || ''),
+      img: src ? imgUrl('/items/mini/' + baseName(src) + '.webp') : null,
       name: String(name), short: String(o.short || o.abbr || ''), stand: String(o.stand || o.base || ''),
       value, valueMod: '', demand: String(o.demand || ''), trend: String(o.status || o.stability || ''), change: null
     });
   }
-  return out;
+  return { out, imgKey, rawSample };
 }
 
 module.exports = async (req, res) => {
@@ -84,16 +100,16 @@ module.exports = async (req, res) => {
     if (!r.ok) throw new Error('Источник ответил ' + r.status);
     const html = await r.text();
     const main = parseHtml(html);
-    const extra = parseScripts(html, new Set(main.map(i => i.slug)));
-    const items = main.concat(extra);
+    const sc = parseScripts(html, main);
+    const items = main.concat(sc.out);
 
     if (req.query && req.query.debug) {
       res.setHeader('Cache-Control', 'no-store');
       return res.status(200).json({
-        htmlLength: html.length, fromHtml: main.length, fromScripts: extra.length,
-        hasNextF: html.includes('__next_f'),
-        miniImages: (html.match(/items\/mini\//g) || []).length,
-        sample: items.slice(0, 3)
+        htmlLength: html.length, fromHtml: main.length, fromScripts: sc.out.length,
+        noImage: sc.out.filter(i => !i.img).length,
+        imgKey: sc.imgKey, rawSample: sc.rawSample,
+        sample: sc.out.slice(0, 2)
       });
     }
     if (!items.length) throw new Error('Не удалось разобрать страницу (разметка могла измениться)');
