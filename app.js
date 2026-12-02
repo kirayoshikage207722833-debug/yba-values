@@ -1,16 +1,30 @@
 const $ = s => document.querySelector(s);
-const list = $('#list'), q = $('#q'), sortSel = $('#sort'), favBtn = $('#favOnly'), refBtn = $('#refresh'), info = $('#info'), chips = $('#chips'), hdr = $('#hdr');
+const list = $('#list'), q = $('#q'), sortSel = $('#sort'), favBtn = $('#favOnly'), refBtn = $('#refresh'), info = $('#info'), chips = $('#chips'), hdr = $('#hdr'), sheet = $('#sheet'), legend = $('#legend');
 let items = [], updated = null, onlyFav = false, tierSel = '', favs = new Set();
-try { favs = new Set(JSON.parse(localStorage.getItem('yba_fav') || '[]')); } catch {}
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
+};
+try { favs = new Set(JSON.parse(store.get('yba_fav') || '[]')); } catch {}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const saveFavs = () => { try { localStorage.setItem('yba_fav', JSON.stringify([...favs])); } catch {} };
 const sorts = {
   'v-desc': (a, b) => b.value - a.value,
   'v-asc': (a, b) => a.value - b.value,
   'name': (a, b) => a.name.localeCompare(b.name)
 };
 
+// Тема
+const MQ = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const m = store.get('yba_theme') || 'dark';
+  const t = m === 'auto' ? (MQ.matches ? 'light' : 'dark') : m;
+  document.documentElement.dataset.theme = t;
+  $('meta[name=theme-color]').content = t === 'light' ? '#f4f4f8' : '#0a0a0f';
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === m));
+}
+
+// Тиры
 const ORDER = ['TESTING', 'S', 'A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'E', 'F'];
 const COLORS = { TESTING: '#94a3b8', S: '#ef4444', A: '#f59e0b', B: '#22c55e', C: '#3b82f6', D: '#a855f7' };
 function tierOf(i) {
@@ -21,6 +35,28 @@ function tierOf(i) {
 const tierTitle = t => t === 'TESTING' ? 'Testing' : t + ' tier';
 const tierColor = t => COLORS[t] || COLORS[t[0]] || '#8a8aa0';
 const tierRank = t => { const k = ORDER.indexOf(t); return k < 0 ? 99 : k; };
+
+// Редкость: цвета обводки (можно менять). Неизвестные названия получают цвет автоматически.
+const RC = { common: '#9ca3af', uncommon: '#22c55e', rare: '#3b82f6', epic: '#a855f7', legendary: '#f59e0b', mythic: '#ef4444', exclusive: '#ec4899', limited: '#14b8a6' };
+const rarKey = r => String(r || '').trim().toLowerCase();
+function rarColor(r) {
+  const k = rarKey(r);
+  if (!k) return '';
+  if (RC[k]) return RC[k];
+  let h = 0;
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 70% 55%)`;
+}
+function renderLegend() {
+  const c = {};
+  items.forEach(i => { const k = rarKey(i.rarity); if (k) c[k] = (c[k] || 0) + 1; });
+  const ro = k => { const x = Object.keys(RC).indexOf(k); return x < 0 ? 99 : x; };
+  const ks = Object.keys(c).sort((a, b) => ro(a) - ro(b) || a.localeCompare(b));
+  legend.innerHTML = ks.length
+    ? ks.map(k => `<span class="lg" style="--c:${rarColor(k)}">${esc(k)} <small>${c[k]}</small></span>`).join('')
+    : '<span class="mut">Данных о редкости нет</span>';
+}
+
 const eventOf = i => EVENTS.find(e => e.re.test(i.name + ' ' + i.short)) || null;
 const prep = () => items.forEach(i => { i._t = tierOf(i); i._e = eventOf(i); });
 
@@ -31,8 +67,8 @@ function card(i) {
   const tr = (up ? '▲ ' : down ? '▼ ' : '') + label;
   const dcls = 'd-' + i.demand.toLowerCase().replace(/\s+/g, '-');
   const meta = [i.short, i.stand].filter(Boolean).join(' · ');
-  const e = i._e;
-  return `<div class="card">
+  const e = i._e, rc = rarColor(i.rarity);
+  return `<div class="card"${rc ? ` style="--rc:${rc}" title="${esc(i.rarity)}"` : ''}>
     ${e ? `<span class="ev" title="${esc(e.label)}">${e.icon}</span>` : ''}
     <button class="star${favs.has(i.slug) ? ' on' : ''}" data-s="${esc(i.slug)}">${favs.has(i.slug) ? '★' : '☆'}</button>
     <div class="img">${i.img ? `<img loading="lazy" decoding="async" alt="" src="${esc(i.img)}">` : ''}</div>
@@ -76,7 +112,7 @@ async function load(force) {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.status);
     items = d.items; updated = d.updatedAt;
-    try { localStorage.setItem('yba_cache', JSON.stringify(d)); } catch {}
+    store.set('yba_cache', JSON.stringify(d));
     prep(); render();
   } catch (e) {
     info.textContent = 'Ошибка: ' + e.message + (items.length ? ' (показаны сохранённые данные)' : '');
@@ -90,7 +126,7 @@ list.addEventListener('click', e => {
   if (!b) return;
   const s = b.dataset.s;
   favs.has(s) ? favs.delete(s) : favs.add(s);
-  saveFavs();
+  store.set('yba_fav', JSON.stringify([...favs]));
   if (onlyFav) render();
   else { b.classList.toggle('on'); b.textContent = favs.has(s) ? '★' : '☆'; }
 });
@@ -101,14 +137,23 @@ chips.addEventListener('click', e => {
   render();
   window.scrollTo(0, 0);
 });
+$('#settings').addEventListener('click', () => { renderLegend(); sheet.hidden = false; });
+$('#closeSheet').addEventListener('click', () => { sheet.hidden = true; });
+sheet.addEventListener('click', e => {
+  if (e.target === sheet) sheet.hidden = true;
+  const b = e.target.closest('[data-theme-set]');
+  if (b) { store.set('yba_theme', b.dataset.themeSet); applyTheme(); }
+});
+MQ.addEventListener('change', applyTheme);
 q.addEventListener('input', render);
 sortSel.addEventListener('change', render);
 favBtn.addEventListener('click', () => { onlyFav = !onlyFav; favBtn.classList.toggle('on', onlyFav); render(); });
 refBtn.addEventListener('click', () => load(true));
 window.addEventListener('resize', () => document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px'));
 
+applyTheme();
 try {
-  const c = JSON.parse(localStorage.getItem('yba_cache') || 'null');
+  const c = JSON.parse(store.get('yba_cache') || 'null');
   if (c && c.items) { items = c.items; updated = c.updatedAt; prep(); render(); }
 } catch {}
 load(false);
