@@ -6,7 +6,7 @@ const ev = (re, except) => ({ test: s => re.test(s) && !(except && except.test(s
 
 const EVENTS = [
   { icon: '🎃', label: 'Хэллоуин',
-    re: ev(/pumpkin|jack-o|haunted|ghost|grim reaper|spooky|halloween|vampire|witch|devil'?s? moon|candy corn|undead|\bdead\b|jester crimson|hollow ace|vexus crimson|smell?ter chariot|[o0]5 keycard|tyrant crimson|fury nautilodaunt|wispy willow|bloodthirster|horseman of heaven|nether report|mirage of phantoms|wendigo|scp.?106|xenoraptor|crazy overseer|bride.?s requiem/i,
+    re: ev(/pumpkin|jack-o|haunted|ghost|grim reaper|spooky|halloween|vampire|witch|devil'?s? moon|candy corn|undead|\bdead\b|jester crimson|hollow ace|vexus crimson|smell?ter chariot|[o0]5 keycard|tyrant crimson|fury nautilodaunt|wispy willow|bloodthirster|horseman of heaven|nether report|mirage of phantoms|wendigo|scp.?106|xenoraptor|crazy overseer|bride.?s requiem|bunny devil/i,
            /ghost chariot/i) },
   { icon: '🎄', label: 'Новый год / Рождество',
     re: ev(/christmas|festive|candy cane|peppermint|spearmint|merry|holiday|grinch|gifter|krampus|nutcracker|big nut|polar|frostbite|\bice\b|snow|winter|santa|new year|aerosleigh|\bfrost\b|\belf\b|cream nog|eggnog/i,
