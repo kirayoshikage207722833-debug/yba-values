@@ -6,9 +6,11 @@ const dec = s => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27);/g, m => ENT[m]
 const isNum = s => /^[\d,]+(\.\d+)?$/.test(s);
 const imgUrl = p => '/api/img?p=' + encodeURIComponent(p);
 const baseName = v => String(v).replace(/[?#].*$/, '').replace(/^.*\//, '').replace(/\.\w+$/, '');
+const clean = v => (typeof v === 'string' && v && !v.startsWith('$')) ? v : '';
+const normR = r => r ? r[0].toUpperCase() + r.slice(1).toLowerCase() : '';
 const rarityOf = o => {
-  const k = Object.keys(o).find(x => /rarity/i.test(x) && typeof o[x] === 'string' && o[x]);
-  return k ? o[k] : '';
+  const k = Object.keys(o).find(x => /rarity/i.test(x) && clean(o[x]));
+  return k ? normR(o[k]) : '';
 };
 
 function parseRow(t) {
@@ -58,30 +60,61 @@ function parseHtml(html) {
   return out;
 }
 
+// Достаёт объекты вокруг каждого "slug":"..." (в том числе с вложенными блоками)
+function extractObjects(text) {
+  const out = [];
+  const re = /"slug":"[^"]+"/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let depth = 0, start = -1;
+    for (let j = m.index - 1; j >= 0 && m.index - j < 20000; j--) {
+      const c = text[j];
+      if (c === '}') depth++;
+      else if (c === '{') { if (depth === 0) { start = j; break; } depth--; }
+    }
+    if (start < 0) continue;
+    let d = 0, inStr = false, end = -1;
+    for (let j = start; j < text.length && j - start < 20000; j++) {
+      const c = text[j];
+      if (inStr) { if (c === '\\') j++; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') d++;
+      else if (c === '}') { d--; if (d === 0) { end = j; break; } }
+    }
+    if (end < 0) continue;
+    try { out.push(JSON.parse(text.slice(start, end + 1))); } catch {}
+  }
+  return out;
+}
+
 function parseScripts(html, main) {
   const have = new Set(main.map(i => i.slug));
   const known = new Map(main.map(i => [i.slug, baseName(decodeURIComponent(i.img.split('p=')[1]))]));
   const text = [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)]
     .map(m => { try { return JSON.parse(m[1]); } catch { return ''; } }).join('');
-  const objs = [];
-  for (const m of text.matchAll(/\{[^{}]*"slug":"[^"]+"[^{}]*\}/g)) {
-    try { objs.push(JSON.parse(m[0])); } catch {}
-  }
-  const rarities = new Map();
+  const objs = extractObjects(text).filter(o => typeof o.slug === 'string');
+
+  const rarities = new Map(), events = new Map(), best = new Map();
   for (const o of objs) {
     const r = rarityOf(o);
     if (r && !rarities.has(o.slug)) rarities.set(o.slug, r);
+    const ev = clean(o.limitedEvent);
+    if (ev && !events.has(o.slug)) events.set(o.slug, ev);
+    const b = best.get(o.slug);
+    if (!b || Object.keys(o).length > Object.keys(b).length) best.set(o.slug, o);
   }
+
   let imgKey = null;
-  for (const o of objs) {
+  for (const o of best.values()) {
     const b = known.get(o.slug);
     if (!b) continue;
     imgKey = Object.keys(o).find(k => k !== 'slug' && typeof o[k] === 'string' && o[k] && baseName(o[k]) === b);
     if (imgKey) break;
   }
+
   const out = [];
   let rawSample = null;
-  for (const o of objs) {
+  for (const o of best.values()) {
     if (have.has(o.slug)) continue;
     const value = Number(o.value ?? o.currentValue);
     const name = o.name || o.title;
@@ -90,14 +123,16 @@ function parseScripts(html, main) {
     have.add(o.slug);
     if (!rawSample) rawSample = o;
     out.push({
-      slug: o.slug, tier: String(o.tier || ''),
+      slug: o.slug, tier: clean(o.tier),
       img: src ? imgUrl('/items/mini/' + baseName(src) + '.webp') : null,
-      name: String(name), short: String(o.short || o.abbr || ''), stand: String(o.stand || o.base || ''),
-      value, valueMod: '', demand: String(o.demand || ''), trend: String(o.status || o.stability || ''), change: null,
-      rarity: rarityOf(o)
+      name: String(name), short: clean(o.short) || clean(o.abbr),
+      stand: clean(o.type) || clean(o.stand) || clean(o.base),
+      value, valueMod: clean(o.valueMod), demand: clean(o.demand),
+      trend: clean(o.stability) || clean(o.status), change: null,
+      rarity: rarities.get(o.slug) || '', event: events.get(o.slug) || ''
     });
   }
-  return { out, imgKey, rawSample, rarities };
+  return { out, imgKey, rawSample, rarities, events, objects: objs.length };
 }
 
 module.exports = async (req, res) => {
@@ -110,17 +145,20 @@ module.exports = async (req, res) => {
     const html = await r.text();
     const main = parseHtml(html);
     const sc = parseScripts(html, main);
-    main.forEach(i => { i.rarity = sc.rarities.get(i.slug) || ''; });
+    main.forEach(i => { i.rarity = sc.rarities.get(i.slug) || ''; i.event = sc.events.get(i.slug) || ''; });
     const items = main.concat(sc.out);
 
     if (req.query && req.query.debug) {
-      const rc = {};
-      items.forEach(i => { const k = i.rarity || '(нет)'; rc[k] = (rc[k] || 0) + 1; });
+      const rc = {}, ec = {};
+      items.forEach(i => {
+        const k = i.rarity || '(нет)'; rc[k] = (rc[k] || 0) + 1;
+        if (i.event) ec[i.event] = (ec[i.event] || 0) + 1;
+      });
       res.setHeader('Cache-Control', 'no-store');
       return res.status(200).json({
-        htmlLength: html.length, fromHtml: main.length, fromScripts: sc.out.length,
-        noImage: sc.out.filter(i => !i.img).length,
-        rarities: rc, imgKey: sc.imgKey, rawSample: sc.rawSample
+        total: items.length, fromHtml: main.length, fromScripts: sc.out.length,
+        objects: sc.objects, noImage: items.filter(i => !i.img).length,
+        rarities: rc, limitedEvents: ec
       });
     }
     if (!items.length) throw new Error('Не удалось разобрать страницу (разметка могла измениться)');
