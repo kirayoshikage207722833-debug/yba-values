@@ -6,6 +6,10 @@ const dec = s => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27);/g, m => ENT[m]
 const isNum = s => /^[\d,]+(\.\d+)?$/.test(s);
 const imgUrl = p => '/api/img?p=' + encodeURIComponent(p);
 const baseName = v => String(v).replace(/[?#].*$/, '').replace(/^.*\//, '').replace(/\.\w+$/, '');
+const rarityOf = o => {
+  const k = Object.keys(o).find(x => /rarity/i.test(x) && typeof o[x] === 'string' && o[x]);
+  return k ? o[k] : '';
+};
 
 function parseRow(t) {
   const d = t.findIndex(x => DEMANDS.includes(x));
@@ -63,7 +67,11 @@ function parseScripts(html, main) {
   for (const m of text.matchAll(/\{[^{}]*"slug":"[^"]+"[^{}]*\}/g)) {
     try { objs.push(JSON.parse(m[0])); } catch {}
   }
-  // Учимся: в каком поле лежит имя картинки (сверяем на скинах, где картинка уже известна)
+  const rarities = new Map();
+  for (const o of objs) {
+    const r = rarityOf(o);
+    if (r && !rarities.has(o.slug)) rarities.set(o.slug, r);
+  }
   let imgKey = null;
   for (const o of objs) {
     const b = known.get(o.slug);
@@ -85,10 +93,11 @@ function parseScripts(html, main) {
       slug: o.slug, tier: String(o.tier || ''),
       img: src ? imgUrl('/items/mini/' + baseName(src) + '.webp') : null,
       name: String(name), short: String(o.short || o.abbr || ''), stand: String(o.stand || o.base || ''),
-      value, valueMod: '', demand: String(o.demand || ''), trend: String(o.status || o.stability || ''), change: null
+      value, valueMod: '', demand: String(o.demand || ''), trend: String(o.status || o.stability || ''), change: null,
+      rarity: rarityOf(o)
     });
   }
-  return { out, imgKey, rawSample };
+  return { out, imgKey, rawSample, rarities };
 }
 
 module.exports = async (req, res) => {
@@ -101,15 +110,17 @@ module.exports = async (req, res) => {
     const html = await r.text();
     const main = parseHtml(html);
     const sc = parseScripts(html, main);
+    main.forEach(i => { i.rarity = sc.rarities.get(i.slug) || ''; });
     const items = main.concat(sc.out);
 
     if (req.query && req.query.debug) {
+      const rc = {};
+      items.forEach(i => { const k = i.rarity || '(нет)'; rc[k] = (rc[k] || 0) + 1; });
       res.setHeader('Cache-Control', 'no-store');
       return res.status(200).json({
         htmlLength: html.length, fromHtml: main.length, fromScripts: sc.out.length,
         noImage: sc.out.filter(i => !i.img).length,
-        imgKey: sc.imgKey, rawSample: sc.rawSample,
-        sample: sc.out.slice(0, 2)
+        rarities: rc, imgKey: sc.imgKey, rawSample: sc.rawSample
       });
     }
     if (!items.length) throw new Error('Не удалось разобрать страницу (разметка могла измениться)');
