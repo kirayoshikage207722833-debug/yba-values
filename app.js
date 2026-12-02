@@ -36,25 +36,25 @@ const tierTitle = t => t === 'TESTING' ? 'Testing' : t + ' tier';
 const tierColor = t => COLORS[t] || COLORS[t[0]] || '#8a8aa0';
 const tierRank = t => { const k = ORDER.indexOf(t); return k < 0 ? 99 : k; };
 
-// Редкость: цвета обводки (можно менять). Неизвестные названия получают цвет автоматически.
+// Редкость: цвет текста на карточке (названия, которых нет в списке, получают цвет автоматически)
 const RC = { common: '#9ca3af', uncommon: '#22c55e', rare: '#3b82f6', epic: '#a855f7', legendary: '#f59e0b', mythic: '#ef4444', exclusive: '#ec4899', limited: '#14b8a6' };
-const rarKey = r => String(r || '').trim().toLowerCase();
 function rarColor(r) {
-  const k = rarKey(r);
+  const k = String(r || '').trim().toLowerCase();
   if (!k) return '';
   if (RC[k]) return RC[k];
   let h = 0;
   for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `hsl(${h} 70% 55%)`;
 }
+
+// Легенда в настройках: цвета обводки по тирам
 function renderLegend() {
-  const c = {};
-  items.forEach(i => { const k = rarKey(i.rarity); if (k) c[k] = (c[k] || 0) + 1; });
-  const ro = k => { const x = Object.keys(RC).indexOf(k); return x < 0 ? 99 : x; };
-  const ks = Object.keys(c).sort((a, b) => ro(a) - ro(b) || a.localeCompare(b));
+  const lbl = legend.previousElementSibling;
+  if (lbl) lbl.textContent = 'Цвет обводки = тир';
+  const ks = [...new Set(items.map(i => i._t))].sort((a, b) => tierRank(a) - tierRank(b));
   legend.innerHTML = ks.length
-    ? ks.map(k => `<span class="lg" style="--c:${rarColor(k)}">${esc(k)} <small>${c[k]}</small></span>`).join('')
-    : '<span class="mut">Данных о редкости нет</span>';
+    ? ks.map(k => `<span class="lg" style="--c:${tierColor(k)}">${esc(k === 'TESTING' ? 'Testing' : k)}</span>`).join('')
+    : '<span class="mut">Нет данных</span>';
 }
 
 const eventOf = i => EVENTS.find(e => e.re.test(i.name + ' ' + i.short)) || null;
@@ -67,13 +67,15 @@ function card(i) {
   const tr = (up ? '▲ ' : down ? '▼ ' : '') + label;
   const dcls = 'd-' + i.demand.toLowerCase().replace(/\s+/g, '-');
   const meta = [i.short, i.stand].filter(Boolean).join(' · ');
-  const e = i._e, rc = rarColor(i.rarity);
-  return `<div class="card"${rc ? ` style="--rc:${rc}" title="${esc(i.rarity)}"` : ''}>
+  const e = i._e;
+  const rar = i.rarity ? `<div style="font-size:10px;margin-top:2px;color:${rarColor(i.rarity)};text-transform:capitalize">${esc(i.rarity)}</div>` : '';
+  return `<div class="card" style="--rc:${tierColor(i._t)}">
     ${e ? `<span class="ev" title="${esc(e.label)}">${e.icon}</span>` : ''}
     <button class="star${favs.has(i.slug) ? ' on' : ''}" data-s="${esc(i.slug)}">${favs.has(i.slug) ? '★' : '☆'}</button>
     <div class="img">${i.img ? `<img loading="lazy" decoding="async" alt="" src="${esc(i.img)}">` : ''}</div>
     <div class="name">${esc(i.name)}</div>
     <div class="meta">${esc(meta)}</div>
+    ${rar}
     <div class="val">${i.value.toLocaleString('en-US')}${i.valueMod ? `<sup>${esc(i.valueMod)}</sup>` : ''}</div>
     <div class="row"><span class="pill ${dcls}">${esc(i.demand)}</span><span class="tr${up ? ' up' : down ? ' down' : ''}">${esc(tr)}</span></div>
   </div>`;
