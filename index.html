@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0a0a0f">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/api/icon?s=192">
+<script>try{var m=localStorage.getItem('yba_theme')||'dark';document.documentElement.dataset.theme=m==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):m}catch(e){}</script>
 <link rel="stylesheet" href="/style.css">
 <title>YBA Values</title>
 </head>
@@ -16,6 +17,7 @@
     <div>
       <button class="btn" id="favOnly">★</button>
       <button class="btn" id="refresh">⟳</button>
+      <button class="btn" id="settings">⚙</button>
     </div>
   </div>
   <div class="bar">
@@ -30,6 +32,19 @@
   <div id="info">Загрузка…</div>
 </header>
 <main id="list"></main>
+<div id="sheet" class="sheet" hidden>
+  <div class="box">
+    <div class="bh"><b>Настройки</b><button class="btn" id="closeSheet">✕</button></div>
+    <div class="lbl">Тема</div>
+    <div class="seg">
+      <button class="btn" data-theme-set="dark">Тёмная</button>
+      <button class="btn" data-theme-set="light">Светлая</button>
+      <button class="btn" data-theme-set="auto">Авто</button>
+    </div>
+    <div class="lbl">Цвет обводки = редкость</div>
+    <div id="legend" class="legend"></div>
+  </div>
+</div>
 <script src="/events.js"></script>
 <script src="/app.js"></script>
 </body>
