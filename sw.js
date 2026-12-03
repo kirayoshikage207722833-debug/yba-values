@@ -1,4 +1,4 @@
-const C = 'yba-v1';
+const C = 'yba-v2';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(['/', '/manifest.json'])));
   self.skipWaiting();
