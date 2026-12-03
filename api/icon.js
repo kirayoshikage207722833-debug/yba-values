@@ -1,4 +1,3 @@
-
 const zlib = require('zlib');
 const T = (() => {
   const t = [];
@@ -22,7 +21,7 @@ module.exports = (req, res) => {
     for (let x = 0; x < s; x++) {
       const o = y * stride + 1 + x * 3;
       const inside = Math.abs(x - c) + Math.abs(y - c) < r;
-      raw[o] = inside ? 255 : 124; raw[o + 1] = inside ? 255 : 58; raw[o + 2] = inside ? 255 : 237;
+      raw[o] = inside ? 255 : 91; raw[o + 1] = inside ? 255 : 33; raw[o + 2] = inside ? 255 : 182;
     }
   }
   const ihdr = Buffer.alloc(13);
