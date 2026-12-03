@@ -20,7 +20,7 @@ function applyTheme() {
   const m = store.get('yba_theme') || 'dark';
   const t = m === 'auto' ? (MQ.matches ? 'light' : 'dark') : m;
   document.documentElement.dataset.theme = t;
-  $('meta[name=theme-color]').content = t === 'light' ? '#f4f4f8' : '#0a0a0f';
+  $('meta[name=theme-color]').content = t === 'light' ? '#f1eef8' : '#07050d';
   document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === m));
 }
 
