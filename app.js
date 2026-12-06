@@ -152,7 +152,42 @@ sortSel.addEventListener('change', render);
 favBtn.addEventListener('click', () => { onlyFav = !onlyFav; favBtn.classList.toggle('on', onlyFav); render(); });
 refBtn.addEventListener('click', () => load(true));
 window.addEventListener('resize', () => document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px'));
-
+// Здоровье экономики
+const eco = $('#eco');
+const ecoColor = s => s < 40 ? '#f87171' : s < 55 ? '#fb923c' : s < 70 ? '#fbbf24' : s < 85 ? '#a3e635' : '#34d399';
+const dCls = d => d > 0 ? ' up' : d < 0 ? ' down' : '';
+const dTxt = (d, u = '') => d == null || d === 0 ? '' : (d > 0 ? '▲ ' : '▼ ') + Math.abs(d) + u;
+function renderEco(d) {
+  if (!d || !d.metrics) { eco.hidden = true; return; }
+  const m = d.metrics, c = ecoColor(d.score);
+  const cell = (name, val, dl, u) => val == null ? '' :
+    `<div class="eco-m"><div class="eco-ml">${name}</div><div class="eco-mv">${esc(val)}</div><div class="tr${dCls(dl)}">${esc(dTxt(dl, u))}</div></div>`;
+  eco.innerHTML = `<div class="eco-top"><div>
+      <div class="eco-t">Здоровье экономики</div>
+      <div class="eco-score" style="color:${c}">${d.score}<small> / 100</small></div>
+      <div class="eco-lab" style="color:${c}">${esc(d.label)}</div>
+    </div><div class="tr${dCls(d.delta)}">${esc(dTxt(d.delta))}</div></div>
+    <div class="eco-bar"><i style="left:${Math.max(0, Math.min(100, d.score))}%"></i></div>
+    <div class="eco-g">
+      ${m.skin ? cell('Цены скинов', m.skin.v, m.skin.d, '%') : ''}
+      ${m.demand ? cell('Спрос', m.demand.v, m.demand.d) : ''}
+      ${m.stab ? cell('Стабильность', m.stab.v, m.stab.d) : ''}
+      ${m.trades ? cell('Сделок за неделю', m.trades.v.toLocaleString('en-US'), m.trades.d, '%') : ''}
+    </div>`;
+  eco.hidden = false;
+}
+async function loadEco() {
+  try {
+    const r = await fetch('/api/economy');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    store.set('yba_eco', JSON.stringify(d));
+    renderEco(d);
+  } catch {}
+}
+try { renderEco(JSON.parse(store.get('yba_eco') || 'null')); } catch {}
+loadEco();
+refBtn.addEventListener('click', loadEco);
 applyTheme();
 try {
   const c = JSON.parse(store.get('yba_cache') || 'null');
