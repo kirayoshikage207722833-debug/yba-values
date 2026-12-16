@@ -9,8 +9,8 @@ try { favs = new Set(JSON.parse(store.get('yba_fav') || '[]')); } catch {}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sorts = {
-  'v-desc': (a, b) => b.value - a.value,
-  'v-asc': (a, b) => a.value - b.value,
+  'v-desc': (a, b) => (b.value ?? -1) - (a.value ?? -1),
+  'v-asc': (a, b) => (a.value ?? Infinity) - (b.value ?? Infinity),
   'name': (a, b) => a.name.localeCompare(b.name)
 };
 
@@ -209,4 +209,9 @@ try {
   if (c && c.items) { items = c.items; updated = c.updatedAt; prep(); render(); }
 } catch {}
 load(false);
+
+// Автообновление: раз в 10 минут и при возвращении в приложение
+setInterval(() => { if (!document.hidden) { loadEco(); load(false); } }, 600000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadEco(); load(false); } });
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
