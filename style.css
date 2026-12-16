@@ -63,3 +63,4 @@ input:focus{border-color:var(--acc)}
 .card.pre{opacity:0;transform:translateY(18px) scale(.97)}
 .card.pre.in{opacity:1;transform:none;transition:opacity .45s ease,transform .45s cubic-bezier(.2,.7,.2,1)}
 .card.pre.in:nth-child(even){transition-delay:.06s}
+.pill:empty{display:none}
