@@ -110,7 +110,7 @@ function render() {
     const v = g.map(i => i.value), lo = Math.min(...v), hi = Math.max(...v);
     return `<section><h2 class="th" style="--tc:${tierColor(k)}">${esc(tierTitle(k))}<small>${g.length} · ${lo === hi ? lo : lo + '–' + hi}</small></h2><div class="grid">${g.map(card).join('')}</div></section>`;
   }).join('') : '<div class="empty">Ничего не найдено</div>';
-
+reveal();
   const time = updated ? new Date(updated).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '—';
   info.textContent = `${count} из ${items.length} · данные от ${time}`;
   document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px');
