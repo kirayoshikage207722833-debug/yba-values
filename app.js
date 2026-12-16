@@ -59,7 +59,16 @@ function renderLegend() {
 
 const eventOf = i => EVENTS.find(e => e.re.test(i.name + ' ' + i.short)) || null;
 const prep = () => items.forEach(i => { i._t = tierOf(i); i._e = eventOf(i); });
-
+// Плавное появление карточек при прокрутке
+const IO = ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  ? new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('in'); IO.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -6% 0px', threshold: 0.05 })
+  : null;
+function reveal() {
+  if (!IO) return;
+  list.querySelectorAll('.card').forEach(c => { c.classList.add('pre'); IO.observe(c); });
+}
 function card(i) {
   const up = i.change ? i.change[0] === '+' : /rising|doing well/i.test(i.trend);
   const down = i.change ? i.change[0] === '-' : /struggling|dropping/i.test(i.trend);
