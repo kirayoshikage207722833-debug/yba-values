@@ -20,7 +20,7 @@ function applyTheme() {
   const m = store.get('yba_theme') || 'dark';
   const t = m === 'auto' ? (MQ.matches ? 'light' : 'dark') : m;
   document.documentElement.dataset.theme = t;
-  $('meta[name=theme-color]').content = t === 'light' ? '#f1eef8' : '#07050d';
+  $('meta[name=theme-color]').content = t === 'light' ? '#f1eef8' : '#0e0818';
   document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === m));
 }
 
@@ -59,6 +59,7 @@ function renderLegend() {
 
 const eventOf = i => EVENTS.find(e => e.re.test(i.name + ' ' + i.short)) || null;
 const prep = () => items.forEach(i => { i._t = tierOf(i); i._e = eventOf(i); });
+
 // Плавное появление карточек при прокрутке
 const IO = ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches)
   ? new IntersectionObserver(es => es.forEach(e => {
@@ -69,6 +70,7 @@ function reveal() {
   if (!IO) return;
   list.querySelectorAll('.card').forEach(c => { c.classList.add('pre'); IO.observe(c); });
 }
+
 function card(i) {
   const up = i.change ? i.change[0] === '+' : /rising|doing well/i.test(i.trend);
   const down = i.change ? i.change[0] === '-' : /struggling|dropping/i.test(i.trend);
@@ -85,7 +87,7 @@ function card(i) {
     <div class="name">${esc(i.name)}</div>
     <div class="meta">${esc(meta)}</div>
     ${rar}
-    <div class="val">${i.value.toLocaleString('en-US')}${i.valueMod ? `<sup>${esc(i.valueMod)}</sup>` : ''}</div>
+    <div class="val">${i.value == null ? '—' : i.value.toLocaleString('en-US')}${i.valueMod ? `<sup>${esc(i.valueMod)}</sup>` : ''}</div>
     <div class="row"><span class="pill ${dcls}">${esc(i.demand)}</span><span class="tr${up ? ' up' : down ? ' down' : ''}">${esc(tr)}</span></div>
   </div>`;
 }
@@ -107,10 +109,12 @@ function render() {
   list.innerHTML = shown.length ? shown.map(k => {
     const g = groups[k].sort(sorts[sortSel.value]);
     count += g.length;
-    const v = g.map(i => i.value), lo = Math.min(...v), hi = Math.max(...v);
-    return `<section><h2 class="th" style="--tc:${tierColor(k)}">${esc(tierTitle(k))}<small>${g.length} · ${lo === hi ? lo : lo + '–' + hi}</small></h2><div class="grid">${g.map(card).join('')}</div></section>`;
+    const v = g.map(i => i.value).filter(x => x != null), lo = Math.min(...v), hi = Math.max(...v);
+    const rng = !v.length ? '—' : lo === hi ? lo : lo + '–' + hi;
+    return `<section><h2 class="th" style="--tc:${tierColor(k)}">${esc(tierTitle(k))}<small>${g.length} · ${rng}</small></h2><div class="grid">${g.map(card).join('')}</div></section>`;
   }).join('') : '<div class="empty">Ничего не найдено</div>';
-reveal();
+  reveal();
+
   const time = updated ? new Date(updated).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '—';
   info.textContent = `${count} из ${items.length} · данные от ${time}`;
   document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px');
@@ -161,6 +165,7 @@ sortSel.addEventListener('change', render);
 favBtn.addEventListener('click', () => { onlyFav = !onlyFav; favBtn.classList.toggle('on', onlyFav); render(); });
 refBtn.addEventListener('click', () => load(true));
 window.addEventListener('resize', () => document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px'));
+
 // Здоровье экономики
 const eco = $('#eco');
 const ecoColor = s => s < 40 ? '#f87171' : s < 55 ? '#fb923c' : s < 70 ? '#fbbf24' : s < 85 ? '#a3e635' : '#34d399';
@@ -197,6 +202,7 @@ async function loadEco() {
 try { renderEco(JSON.parse(store.get('yba_eco') || 'null')); } catch {}
 loadEco();
 refBtn.addEventListener('click', loadEco);
+
 applyTheme();
 try {
   const c = JSON.parse(store.get('yba_cache') || 'null');
