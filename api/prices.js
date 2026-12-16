@@ -64,7 +64,7 @@ function parseHtml(html) {
     if (!im) continue;
     const tokens = m[3].replace(/<img[^>]*>/gi, '').replace(/<[^>]+>/g, '|')
       .split('|').map(s => dec(s).trim()).filter(Boolean);
-    const row = parseRow(tokens);
+        const row = parseRow(tokens) || parseLoose(tokens, tier);
     if (!row) continue;
     seen.add(slug);
     out.push({ slug, tier, img: imgUrl(im[0]), ...row });
