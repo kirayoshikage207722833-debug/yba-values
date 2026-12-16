@@ -32,7 +32,19 @@ function parseRow(t) {
     change: ch ? ch.match(/^[+\-−]\d+(\.\d+)?%/)[0].replace('−', '-') : null
   };
 }
-
+function parseLoose(t, tier) {
+  if (!/testing/i.test(tier) || t.length < 2) return null;
+  const dash = x => /^[—–-]$/.test(x);
+  const vi = t.findLastIndex((x, k) => k > 0 && isNum(x));
+  const body = (vi > 0 ? t.slice(1, vi) : t.slice(1)).filter(x => !dash(x));
+  return {
+    name: t[0],
+    short: body.slice(0, -1).join(' '),
+    stand: body[body.length - 1] || '',
+    value: vi > 0 ? parseFloat(t[vi].replace(/,/g, '')) : null,
+    valueMod: '', demand: '', trend: '', change: null
+  };
+}
 function parseHtml(html) {
   const out = [], seen = new Set();
   let tier = '';
